@@ -40,6 +40,8 @@ const IP={
  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
  apple:'<path d="M12 7c-1-2-3-2.5-4.5-2C5 5.8 4 8.5 4.5 11.5 5.2 16 8 20 10 20c1 0 1.2-.5 2-.5s1 .5 2 .5c2 0 4.8-4 5.5-8.5.5-3-.5-5.7-3-6.5C15 4.5 13 5 12 7z"/><path d="M12 7c0-2 1-3.5 3-4"/>',
  gmap:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+ moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
  sat:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/>'
 };
@@ -92,6 +94,8 @@ const trip=id=>S.trips.find(t=>t.id===id);
 const isAdmin=()=>S.me&&S.me.role==='admin';
 
 // ---------- Arranque ----------
+function applyTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('dg_theme',t)}catch(_){}const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='light'?'#f2f2f7':'#000000'}
+let THEME='dark';try{THEME=localStorage.getItem('dg_theme')||'dark'}catch(_){}applyTheme(THEME);
 const LOGO=`<svg viewBox="0 0 32 32" width="20" height="20" fill="none"><path d="M9 7h7.5a9 9 0 0 1 0 18H9" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M9 7v18" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0.1 5.6"/><circle cx="16.5" cy="16" r="3" fill="#fff"/></svg>`;
 $('markIc').innerHTML=LOGO;
 async function boot(){
@@ -205,7 +209,7 @@ function render(soft){
   if(!S.me)return;
   document.body.classList.remove('is-auth');document.body.classList.add('in-app');
   const w=$('userW');w.style.display='';
-  w.innerHTML=`<button data-act="me" style="padding:6px 10px 6px 6px;gap:8px;border-radius:12px;font-size:13px;max-width:100%"><span class="av" style="width:28px;height:28px;border-radius:8px;font-size:11px">${initials(S.me.name)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.me.name)}</span></button>`;
+  w.innerHTML=`<button class="themebtn" data-act="theme" aria-label="Cambiar tema">${ic(THEME==='light'?'moon':'sun')}</button><button data-act="me" style="padding:0 12px 0 4px;gap:8px;border-radius:20px;font-size:13.5px;max-width:100%;height:38px"><span class="av" style="width:30px;height:30px;font-size:11px;background:var(--line2)">${initials(S.me.name)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.me.name)}</span></button>`;
   if(soft&&document.activeElement&&$('app').contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
   if(isAdmin()){
     const unread=S.notifs.filter(n=>!n.read).length;
@@ -220,6 +224,7 @@ function meModal(){
   modal(`<div class="mh"><h2>Mi cuenta</h2>${xBtn}</div>
   <div class="drv" style="margin:10px 0 16px"><div class="av">${initials(S.me.name)}</div><div><b>${esc(S.me.name)}</b><div class="mut">${isAdmin()?'Administrador':'Chofer'} · ${esc(S.company?.name||'')}</div></div></div>
   ${'Notification' in window?`<button class="full" data-act="notifon">${ic('bell')}${Notification.permission==='granted'?'Avisos activados en este teléfono':'Activar avisos en este teléfono'}</button><br><br>`:''}
+  <button class="full" data-act="theme">${ic(THEME==='light'?'moon':'sun')}${THEME==='light'?'Modo oscuro':'Modo claro'}</button><br><br>
   <button class="danger full" data-act="logout">${ic('logout')}Cerrar sesión</button>`);
 }
 
@@ -252,9 +257,9 @@ function tracker(t){
   const d=driver(t.driver_id),fresh=d&&d.last_seen&&Date.now()-ms(d.last_seen)<120000;
   return `<div class="eta"><b>${ETA[t.status]}</b>${moving?`<span class="live"${fresh?'':' style="color:var(--mut)"'}><i${fresh?'':' style="background:var(--mut);animation:none"'}></i>${fresh?'GPS en vivo':'Sin GPS'}</span>`:''}</div>
   <div class="trk ${moving?'move':t.status==='terminado'?'stop':'idle'}" data-trk="${t.id}">
-    <div class="rail"><div class="fill" style="width:${p}%;transition:width 1.2s linear"></div>
+    <div class="rail"><div class="fill" style="width:${p}%"></div>
       ${node(0,true,'home',i>=1)}${node(50,i>=2,'pin',i>=3)}${node(100,i>=4,'flag',false,true)}
-      <div class="car" style="left:${p}%;transition:left 1.2s linear">${TOW}</div></div>
+      <div class="car" style="left:${p}%"><span class="pulse"></span><span class="pin">${ic(t.status==='terminado'?'check':'truck')}</span></div></div>
     <div class="lbls"><div><b>Salida</b><span>${fmtH(T.en_camino_recogida)||'—'}</span></div><div><b>Recogida</b><span>${fmtH(T.recogido)||'—'}</span></div><div><b>Entrega</b><span>${fmtH(T.terminado)||'—'}</span></div></div>
   </div>`;
 }
@@ -478,8 +483,7 @@ function summary(did){
   $('app').innerHTML=`${pageHead(did?'Mi resumen':'Resumen','Semana de lunes a domingo')}
   <div class="card" style="display:flex;align-items:center;gap:10px;padding:10px"><button class="x" data-act="wk" data-d="1" aria-label="Semana anterior">${ic('left')}</button><div style="text-align:center;flex:1"><b>${wo===0?'Esta semana':wo===1?'Semana pasada':'Hace '+wo+' semanas'}</b><div class="mut">${rng}</div></div><button class="x" data-act="wk" data-d="-1" ${wo?'':'disabled'} aria-label="Semana siguiente">${ic('right')}</button></div>
   <div class="grid2">${st('flag','Viajes',T.n)}${st('gauge','Millas',T.mi.toFixed(0))}${st('clock','Horas',(T.min/60).toFixed(1))}${st('dollar','Ingresos','$'+T.usd.toFixed(0))}</div>
-  <div class="card" style="margin-top:12px"><div class="mut" style="font-weight:600">Viajes por día</div><div style="display:flex;align-items:flex-end;gap:8px;height:120px;margin-top:12px">
-  ${days.map(x=>`<div style="flex:1;text-align:center;display:flex;flex-direction:column;justify-content:flex-end;height:100%"><div style="font-size:12px;font-weight:700;margin-bottom:4px">${x.n||''}</div><div style="height:${x.n/mx*76}px;border-radius:7px 7px 3px 3px;min-height:${x.n?6:3}px;background:${x.n?'linear-gradient(180deg,var(--ac2),var(--ac))':'var(--line)'}"></div><div class="mut" style="margin-top:6px">${x.l}</div></div>`).join('')}</div></div>
+  <div class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-weight:600">Viajes por día</b><span class="mut">${T.n} en total</span></div><div class="bars">${days.map(x=>`<div class="bc"><div class="bn">${x.n||''}</div><div class="bv ${x.n?'':'z'}" style="height:${x.n/mx*100}px"></div><div class="bl">${x.l}</div></div>`).join('')}</div></div>
   ${per.length?`<div class="card"><table><tr><th>Chofer</th><th>Viajes</th><th>Millas</th><th>Horas</th><th>$</th></tr>${per.map(p=>`<tr><td><b>${esc(p.d.name)}</b><div class="mut" style="font-size:11.5px">${esc(p.d.truck_plate||'')}</div></td><td>${p.n}</td><td>${p.mi.toFixed(0)}</td><td>${(p.min/60).toFixed(1)}</td><td>${p.usd.toFixed(0)}</td></tr>`).join('')}</table></div>`:''}
   <p class="mut">Las millas salen del GPS del chofer mientras está en viaje. El tiempo va desde que sale hasta que termina.</p>`;
 }
@@ -504,6 +508,7 @@ document.addEventListener('click',async e=>{
     case'deltrip':confirmBox('¿Borrar este viaje y sus fotos?',async()=>{const {error}=await sb.from('trips').delete().eq('id',id);if(error)return toast(error.message,'info');S.trips=S.trips.filter(t=>t.id!==id);render()});break;
     case'newdrv':newDriver();break;
     case'deldrv':confirmBox('¿Quitar este chofer? Sus viajes quedan guardados.',async()=>{const {error}=await sb.from('drivers').delete().eq('id',id);if(error)return toast(error.message,'info');S.drivers=S.drivers.filter(d=>d.id!==id);render()},'Sí, quitar');break;
+    case'theme':THEME=THEME==='light'?'dark':'light';applyTheme(THEME);render(true);break;
     case'filter':S.filter=el.dataset.k;render();break;
     case'wk':S.weekOff=Math.max(0,S.weekOff+(+el.dataset.d));render();break;
   }
