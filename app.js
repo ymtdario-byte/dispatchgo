@@ -40,6 +40,7 @@ const IP={
  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
  apple:'<path d="M12 7c-1-2-3-2.5-4.5-2C5 5.8 4 8.5 4.5 11.5 5.2 16 8 20 10 20c1 0 1.2-.5 2-.5s1 .5 2 .5c2 0 4.8-4 5.5-8.5.5-3-.5-5.7-3-6.5C15 4.5 13 5 12 7z"/><path d="M12 7c0-2 1-3.5 3-4"/>',
  gmap:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
  sat:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/>'
 };
 const ic=(n)=>`<svg class="i" viewBox="0 0 24 24">${IP[n]||''}</svg>`;
@@ -91,7 +92,8 @@ const trip=id=>S.trips.find(t=>t.id===id);
 const isAdmin=()=>S.me&&S.me.role==='admin';
 
 // ---------- Arranque ----------
-$('markIc').innerHTML=ic('truck');
+const LOGO=`<svg viewBox="0 0 32 32" width="20" height="20" fill="none"><path d="M9 7h7.5a9 9 0 0 1 0 18H9" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M9 7v18" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0.1 5.6"/><circle cx="16.5" cy="16" r="3" fill="#fff"/></svg>`;
+$('markIc').innerHTML=LOGO;
 async function boot(){
   if(!configured){$('app').innerHTML=`<div class="card"><h2>Falta conectar Supabase</h2><p class="sub">Abre <b>config.js</b> y pega tu Project URL y tu anon key de Supabase. Los pasos están en LEEME.md.</p></div>`;return}
   const {data:{session}}=await sb.auth.getSession();
@@ -155,10 +157,16 @@ function authView(){
     empresa:`<label>Tu nombre</label><input name="name" required placeholder="Ej. Carlos"><label>Nombre de la empresa</label><input name="company" required placeholder="Ej. Miami Express Towing"><label>Correo</label><input name="email" type="email" required><label>Contraseña (mínimo 6)</label><input name="pass" type="password" required minlength="6" autocomplete="new-password"><br><br><button class="pri full">${ic('brief')}Crear empresa</button>`,
     chofer:`<label>Código que te dio tu empresa</label><input name="code" required placeholder="Ej. A1B2C3" style="text-transform:uppercase;letter-spacing:3px;font-weight:700"><label>Correo</label><input name="email" type="email" required><label>Contraseña (mínimo 6)</label><input name="pass" type="password" required minlength="6" autocomplete="new-password"><br><br><button class="pri full">${ic('truck')}Entrar como chofer</button>`
   }[authTab];
-  $('app').innerHTML=`<div style="text-align:center;margin:14px 0 20px"><div class="mark" style="width:60px;height:60px;border-radius:18px;margin:0 auto 14px">${ic('truck')}</div>
-  <h2 style="font-size:25px">Despacho de grúas, simple</h2><p class="sub" style="margin:6px auto 0;max-width:340px">Crea viajes, mándalos a tus choferes y sigue cada paso con fotos y avisos.</p></div>
-  <div class="card"><div class="tabs">${[['entrar','Entrar'],['empresa','Crear empresa'],['chofer','Soy chofer']].map(([k,l])=>`<button data-act="atab" data-k="${k}" class="${authTab===k?'on':''}">${l}</button>`).join('')}</div>
-  <form id="fAuth">${f}<div class="err" id="aErr"></div></form></div>`;
+  document.body.classList.add('is-auth');
+  const feat=(i,t,d)=>`<div class="feat"><span class="ib">${ic(i)}</span><div><b>${t}</b><span>${d}</span></div></div>`;
+  $('app').innerHTML=`<div class="auth"><div class="auth-hero">
+    <div class="brand-xl"><div class="mark">${LOGO}</div><span>Dispatch<em>Go</em></span></div>
+    <h1>El despacho de tu flota, <span class="grad">en tiempo real.</span></h1>
+    <p class="sub">Crea viajes, mándalos a tus choferes y sigue cada paso con GPS, fotos y avisos al instante.</p>
+    <div class="feats">${feat('send','Despacho en segundos','El viaje le llega al chofer al momento.')}${feat('live','Seguimiento en vivo','Mira dónde va cada grúa en todo momento.')}${feat('camera','Fotos de cada carro','Prueba del estado al recoger y al entregar.')}${feat('chart','Resumen semanal','Viajes, millas, horas e ingresos por chofer.')}</div>
+  </div>
+  <div class="card auth-card"><h2 class="auth-t">${{entrar:'Bienvenido de nuevo',empresa:'Crea tu empresa',chofer:'Únete a tu empresa'}[authTab]}</h2><p class="sub">${{entrar:'Entra con tu correo y contraseña.',empresa:'Gratis. Empieza a despachar hoy mismo.',chofer:'Usa el código que te mandó tu empresa.'}[authTab]}</p><div class="tabs">${[['entrar','Entrar'],['empresa','Crear empresa'],['chofer','Soy chofer']].map(([k,l])=>`<button data-act="atab" data-k="${k}" class="${authTab===k?'on':''}">${l}</button>`).join('')}</div>
+  <form id="fAuth">${f}<div class="err" id="aErr"></div></form></div></div>`;
   $('fAuth').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));const btn=e.target.querySelector('button.pri');btn.disabled=true;$('aErr').textContent='';
     try{
       if(authTab==='entrar'){const {error}=await sb.auth.signInWithPassword({email:v.email.trim(),password:v.pass});if(error)throw error}
@@ -191,9 +199,11 @@ function onboardView(user){
 }
 
 // ---------- Render general ----------
-function navBar(items){$('nav').innerHTML=items.map(([k,i,lb,bd])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-k="${k}">${ic(i)}${lb}${bd?'<span class="badge">'+bd+'</span>':''}</button>`).join('')}
+const pageHead=(title,sub,action='')=>`<div class="ph-head"><div><h1>${title}</h1>${sub?`<p class="sub">${sub}</p>`:''}</div>${action}</div>`;
+function navBar(items){$('nav').innerHTML=`<div class="nav-co"><div class="av">${initials(S.company?.name)}</div><div><b>${esc(S.company?.name||'')}</b><span>${isAdmin()?'Administrador':'Chofer'}</span></div></div>`+items.map(([k,i,lb,bd])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-k="${k}">${ic(i)}${lb}${bd?'<span class="badge">'+bd+'</span>':''}</button>`).join('')}
 function render(soft){
   if(!S.me)return;
+  document.body.classList.remove('is-auth');document.body.classList.add('in-app');
   const w=$('userW');w.style.display='';
   w.innerHTML=`<button data-act="me" style="padding:6px 10px 6px 6px;gap:8px;border-radius:12px;font-size:13px;max-width:100%"><span class="av" style="width:28px;height:28px;border-radius:8px;font-size:11px">${initials(S.me.name)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.me.name)}</span></button>`;
   if(soft&&document.activeElement&&$('app').contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
@@ -254,12 +264,23 @@ setInterval(updateTrackers,4000);
 // ---------- Administrador ----------
 function adminTrips(){
   const act=S.trips.filter(t=>t.status!=='terminado');
-  const done=S.trips.filter(t=>t.status==='terminado').sort((a,b)=>ms(b.done_at)-ms(a.done_at)).slice(0,20);
-  $('app').innerHTML=`<h2>${esc(S.company?.name||'')}</h2><p class="sub">Panel del administrador</p>
-  <button class="pri full" data-act="newtrip" ${S.drivers.length?'':'disabled'}>${ic('plus')}Nuevo viaje</button>
+  const done=S.trips.filter(t=>t.status==='terminado').sort((a,b)=>ms(b.done_at)-ms(a.done_at));
+  const d0=new Date();d0.setHours(0,0,0,0);const ws=weekStart(0);
+  const today=S.trips.filter(t=>ms(t.created_at)>=d0.getTime()).length;
+  const wk=done.filter(t=>ms(t.done_at)>=ws);const usd=wk.reduce((s,t)=>s+(+t.price||0),0);
+  const moving=act.filter(t=>t.status==='en_camino_recogida'||t.status==='en_camino_entrega').length;
+  const kpi=(i,c,l,v,h)=>`<div class="kpi"><span class="ib ${c}">${ic(i)}</span><div><small>${l}</small><b>${v}</b>${h?`<em>${h}</em>`:''}</div></div>`;
+  const f=S.filter||'activos';
+  const list=f==='activos'?act:f==='terminados'?done.slice(0,30):[...act,...done.slice(0,30)];
+  const q=(S.q||'').toLowerCase();
+  const shown=q?list.filter(t=>[t.pickup,t.dropoff,t.vehicle,t.notes,driver(t.driver_id)?.name].join(' ').toLowerCase().includes(q)):list;
+  $('app').innerHTML=`${pageHead('Viajes',esc(S.company?.name||''),`<button class="pri" data-act="newtrip" ${S.drivers.length?'':'disabled'}>${ic('plus')}Nuevo viaje</button>`)}
+  <div class="kpis">${kpi('nav','b','En ruta ahora',moving,act.length+' activos')}${kpi('clock','o','Viajes de hoy',today)}${kpi('flag','g','Terminados',wk.length,'esta semana')}${kpi('dollar','p','Ingresos','$'+usd.toFixed(0),'esta semana')}</div>
   ${S.drivers.length?'':demoBox('Primero agrega un chofer en la pestaña <b>Choferes</b>.')}
-  <h3>Activos <span class="ct">${act.length}</span></h3>${act.map(tripCard).join('')||empty('truck','No hay viajes activos.')}
-  <h3>Terminados recientes</h3>${done.map(tripCard).join('')||empty('flag','Todavía no hay viajes terminados.')}`;
+  <div class="toolbar"><div class="seg">${[['activos','Activos',act.length],['terminados','Terminados',done.length],['todos','Todos']].map(([k,l,n])=>`<button data-act="filter" data-k="${k}" class="${f===k?'on':''}">${l}${n!=null?` <span>${n}</span>`:''}</button>`).join('')}</div>
+  <div class="search">${ic('search')}<input id="tq" placeholder="Buscar dirección, carro o chofer" value="${esc(S.q||'')}"></div></div>
+  <div class="grid-cards">${shown.map(tripCard).join('')}</div>${shown.length?'':empty(f==='terminados'?'flag':'truck',q?'No hay viajes que coincidan.':f==='terminados'?'Todavía no hay viajes terminados.':'No hay viajes activos.')}`;
+  const tq=$('tq');if(tq){tq.oninput=()=>{S.q=tq.value;const pos=tq.selectionStart;adminTrips();const n=$('tq');n.focus();n.setSelectionRange(pos,pos)}}
 }
 async function geocode(q){
   try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q='+encodeURIComponent(q),{headers:{'Accept-Language':'es'}});const j=await r.json();if(j[0])return{lat:+j[0].lat,lng:+j[0].lon}}catch(e){}
@@ -319,19 +340,18 @@ async function tripDetail(id,silent){
 }
 function adminLive(){
   const act=S.trips.filter(t=>t.status!=='terminado').sort((a,b)=>ORDER.indexOf(b.status)-ORDER.indexOf(a.status));
-  $('app').innerHTML=`<h2>En vivo</h2><p class="sub">Dónde va cada grúa ahora mismo</p>
+  $('app').innerHTML=`${pageHead('En vivo','Dónde va cada grúa ahora mismo')}<div class="grid-cards">
   ${act.map(t=>{const d=driver(t.driver_id)||{};return `<div class="card trip" data-act="trip" data-id="${t.id}">
     <div class="top" style="margin-bottom:6px"><div class="drv"><div class="av">${initials(d.name)}</div><div><b>${esc(d.name||'Sin chofer')}</b><div class="mut">${esc(SERV[t.service]||'')}${t.vehicle?' · '+esc(t.vehicle):''}</div></div></div>${pill(t.status)}</div>
     ${tracker(t)}
-    <div class="meta" style="justify-content:space-between"><span style="display:flex;gap:5px;align-items:center;min-width:0;overflow:hidden;white-space:nowrap">${ic('pin')}${esc(t.pickup.split(',')[0])}</span><span style="display:flex;gap:5px;align-items:center;white-space:nowrap">${ic('flag')}${esc(t.dropoff.split(',')[0])}</span></div></div>`}).join('')||empty('truck','No hay grúas en viaje ahora.')}`;
+    <div class="meta" style="justify-content:space-between"><span style="display:flex;gap:5px;align-items:center;min-width:0;overflow:hidden;white-space:nowrap">${ic('pin')}${esc(t.pickup.split(',')[0])}</span><span style="display:flex;gap:5px;align-items:center;white-space:nowrap">${ic('flag')}${esc(t.dropoff.split(',')[0])}</span></div></div>`}).join('')}</div>${act.length?'':empty('truck','No hay grúas en viaje ahora.')}`;
 }
 function adminDrivers(){
-  $('app').innerHTML=`<h2>Choferes y grúas</h2><p class="sub">${S.drivers.length} chofer(es) en tu equipo</p>
-  <button class="pri full" data-act="newdrv">${ic('plus')}Agregar chofer</button><br><br>
-  ${S.drivers.map(d=>{const n=S.trips.filter(t=>t.driver_id===d.id&&t.status!=='terminado').length;return `<div class="card"><div class="drv"><div class="av">${initials(d.name)}</div><div style="flex:1;min-width:0"><b>${esc(d.name)}</b><div class="mut" style="display:flex;align-items:center;gap:5px">${ic('phone')}${esc(d.phone||'—')}</div></div>${!d.user_id?`<span class="pill s-asignado">${ic('clock')}Sin registrar</span>`:n?`<span class="pill s-en_camino_recogida">${ic('nav')}${n} activo</span>`:`<span class="pill s-terminado">${ic('check')}Disponible</span>`}</div>
+  $('app').innerHTML=`${pageHead('Choferes y grúas',S.drivers.length+' chofer(es) en tu equipo',`<button class="pri" data-act="newdrv">${ic('plus')}Agregar chofer</button>`)}
+  <div class="grid-cards">${S.drivers.map(d=>{const n=S.trips.filter(t=>t.driver_id===d.id&&t.status!=='terminado').length;return `<div class="card"><div class="drv"><div class="av">${initials(d.name)}</div><div style="flex:1;min-width:0"><b>${esc(d.name)}</b><div class="mut" style="display:flex;align-items:center;gap:5px">${ic('phone')}${esc(d.phone||'—')}</div></div>${!d.user_id?`<span class="pill s-asignado">${ic('clock')}Sin registrar</span>`:n?`<span class="pill s-en_camino_recogida">${ic('nav')}${n} activo</span>`:`<span class="pill s-terminado">${ic('check')}Disponible</span>`}</div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${d.truck_model?`<span class="chip">${ic('truck')}${esc(d.truck_model)}</span>`:''}${d.truck_plate?`<span class="chip">${esc(d.truck_plate)}</span>`:''}<span class="chip">${d.truck_type==='gancho'?'De gancho':'Plataforma'}</span></div>
   ${!d.user_id?`<div class="code">${esc(d.invite_code)}</div><div class="row" style="margin-top:10px"><a class="btn" target="_blank" rel="noopener" href="${inviteLink(d)}">${ic('share')}Mandar por WhatsApp</a></div>`:''}
-  <div style="text-align:right;margin-top:8px"><button class="linkbtn" data-act="deldrv" data-id="${d.id}">Quitar chofer</button></div></div>`}).join('')||empty('user','Aún no tienes choferes.')}`;
+  <div style="text-align:right;margin-top:8px"><button class="linkbtn" data-act="deldrv" data-id="${d.id}">Quitar chofer</button></div></div>`}).join('')}</div>${S.drivers.length?'':empty('user','Aún no tienes choferes. Agrega el primero para empezar a despachar.')}`;
 }
 function inviteLink(d){
   const txt=`Hola ${d.name}, te agregué como chofer en ${S.company?.name||'la empresa'}.\n1) Abre: ${location.origin}\n2) Toca "Soy chofer"\n3) Pon este código: ${d.invite_code}`;
@@ -355,7 +375,7 @@ function newDriver(){
 }
 function adminNotifs(){
   const cls={en_camino_recogida:'b',recogido:'o',en_camino_entrega:'b',terminado:'g'};
-  $('app').innerHTML=`<h2>Avisos</h2><p class="sub">Cada paso que marca el chofer</p>
+  $('app').innerHTML=`${pageHead('Avisos','Cada paso que marca el chofer')}
   ${'Notification' in window&&Notification.permission!=='granted'?`<button class="full" data-act="notifon" style="margin-bottom:12px">${ic('bell')}Activar avisos en este teléfono</button>`:''}
   <div class="card">${S.notifs.slice(0,80).map(n=>`<div class="nf ${n.read?'':'unread'}" data-act="trip" data-id="${n.trip_id}"><span class="ib ${cls[n.status]||'n'}">${ic(ST_IC[n.status]||'bell')}</span><div><div class="tx">${esc(n.text)}</div><div class="mut">${fmtT(n.created_at)}</div></div>${n.read?'':'<span class="dot"></span>'}</div>`).join('')||empty('bell','Sin avisos todavía.')}</div>`;
   const ids=S.notifs.filter(n=>!n.read).map(n=>n.id);
@@ -370,8 +390,8 @@ function driverHome(){
   const d=driver(S.me.driver_id)||{};
   $('app').innerHTML=`<div class="hero"><div class="av">${initials(S.me.name)}</div><div><h2 style="margin:0">Hola, ${esc(S.me.name)}</h2><div class="mut" style="display:flex;gap:5px;align-items:center">${ic('truck')}${esc(d.truck_model||'')}${d.truck_plate?' · '+esc(d.truck_plate):''}</div></div></div>
   <div class="gps ${gps.on?'on':''}" id="gpsInd">${ic('sat')}${gps.on?'GPS activo':'GPS apagado'}</div>
-  <h3>Viajes asignados <span class="ct">${act.length}</span></h3>${act.map(tripCard).join('')||empty('truck','No tienes viajes ahora. Te avisamos cuando te manden uno.')}
-  <h3>Terminados</h3>${done.map(tripCard).join('')||empty('flag','Todavía no hay.')}`;
+  <h3>Viajes asignados <span class="ct">${act.length}</span></h3><div class="grid-cards">${act.map(tripCard).join('')}</div>${act.length?'':empty('truck','No tienes viajes ahora. Te avisamos cuando te manden uno.')}
+  <h3>Terminados</h3><div class="grid-cards">${done.map(tripCard).join('')}</div>${done.length?'':empty('flag','Todavía no hay.')}`;
 }
 const mapsLinks=a=>{const q=encodeURIComponent(a);return `<div class="mbtn"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${q}">${ic('gmap')}Google Maps</a><a class="btn" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${q}">${ic('apple')}Apple Maps</a></div>`};
 async function driverTrip(id,silent){
@@ -455,7 +475,7 @@ function summary(did){
   const per=!did?S.drivers.map(d=>({d,...sum(trips.filter(t=>t.driver_id===d.id))})):[];
   const st=(i,l,v)=>`<div class="stat"><div class="h">${ic(i)}${l}</div><div class="v">${v}</div></div>`;
   const wo=S.weekOff;
-  $('app').innerHTML=`<h2>${did?'Mi resumen':'Resumen de la empresa'}</h2><p class="sub">Semana de lunes a domingo</p>
+  $('app').innerHTML=`${pageHead(did?'Mi resumen':'Resumen','Semana de lunes a domingo')}
   <div class="card" style="display:flex;align-items:center;gap:10px;padding:10px"><button class="x" data-act="wk" data-d="1" aria-label="Semana anterior">${ic('left')}</button><div style="text-align:center;flex:1"><b>${wo===0?'Esta semana':wo===1?'Semana pasada':'Hace '+wo+' semanas'}</b><div class="mut">${rng}</div></div><button class="x" data-act="wk" data-d="-1" ${wo?'':'disabled'} aria-label="Semana siguiente">${ic('right')}</button></div>
   <div class="grid2">${st('flag','Viajes',T.n)}${st('gauge','Millas',T.mi.toFixed(0))}${st('clock','Horas',(T.min/60).toFixed(1))}${st('dollar','Ingresos','$'+T.usd.toFixed(0))}</div>
   <div class="card" style="margin-top:12px"><div class="mut" style="font-weight:600">Viajes por día</div><div style="display:flex;align-items:flex-end;gap:8px;height:120px;margin-top:12px">
@@ -484,6 +504,7 @@ document.addEventListener('click',async e=>{
     case'deltrip':confirmBox('¿Borrar este viaje y sus fotos?',async()=>{const {error}=await sb.from('trips').delete().eq('id',id);if(error)return toast(error.message,'info');S.trips=S.trips.filter(t=>t.id!==id);render()});break;
     case'newdrv':newDriver();break;
     case'deldrv':confirmBox('¿Quitar este chofer? Sus viajes quedan guardados.',async()=>{const {error}=await sb.from('drivers').delete().eq('id',id);if(error)return toast(error.message,'info');S.drivers=S.drivers.filter(d=>d.id!==id);render()},'Sí, quitar');break;
+    case'filter':S.filter=el.dataset.k;render();break;
     case'wk':S.weekOff=Math.max(0,S.weekOff+(+el.dataset.d));render();break;
   }
 });

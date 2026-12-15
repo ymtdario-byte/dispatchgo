@@ -1,5 +1,5 @@
 // Service worker mínimo: permite instalar la web como app en el teléfono.
-const C='dispatchgo-v1';
+const C='dispatchgo-v2';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(['/','/styles.css','/app.js','/config.js','/icon-192.png'])).catch(()=>{}));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{
