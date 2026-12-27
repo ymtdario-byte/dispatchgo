@@ -42,6 +42,7 @@ const IP={
  gmap:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
  moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+ clip:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
  sat:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/>'
 };
@@ -131,7 +132,7 @@ function subscribe(){
         if(!isAdmin()&&t.driver_id!==S.me.driver_id){S.trips=S.trips.filter(x=>x.id!==t.id)}
         else{
           const isNew=!trip(t.id);upsert(S.trips,t);
-          if(!isAdmin()&&isNew){toast('Nuevo viaje: '+t.pickup,'send');sysNotify('Nuevo viaje','Recogida: '+t.pickup);gpsAuto()}
+          if(!isAdmin()&&isNew){toast('Nuevo viaje: '+locLabel(t.pickup),'send');sysNotify('Nuevo viaje','Recogida: '+locLabel(t.pickup));gpsAuto()}
         }
       }
       refresh();
@@ -141,7 +142,7 @@ function subscribe(){
       if(S.tab==='vivo'||(openM&&openM.type==='trip'))updateTrackers();else if(S.tab==='choferes')render();
    })
    .on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:f},p=>{
-      if(!isAdmin())return;upsert(S.notifs,p.new);toast(p.new.text,ST_IC[p.new.status]||'bell');sysNotify('DispatchGo',p.new.text);refresh();
+      if(!isAdmin())return;upsert(S.notifs,p.new);toast(cleanTxt(p.new.text),ST_IC[p.new.status]||'bell');sysNotify('DispatchGo',cleanTxt(p.new.text));refresh();
    })
    .subscribe();
 }
@@ -229,7 +230,33 @@ function meModal(){
 }
 
 // ---------- Tarjetas ----------
-const routeBox=t=>`<div class="route"><p><small>Recogida</small>${esc(t.pickup)}</p><p class="d"><small>Drop-off</small>${esc(t.dropoff)}</p></div>`;
+// ---------- Ubicaciones: dirección, link de mapas o coordenadas ----------
+const URL_RE=/https?:\/\/[^\s]+/i;
+function parseLoc(str){
+  str=String(str||'').trim();
+  const m=str.match(URL_RE),link=m?m[0]:null;
+  const text=(link?str.replace(link,''):str).replace(/\s+/g,' ').trim();
+  let lat=null,lng=null;
+  const src=link?decodeURIComponent(link):str;
+  const pats=[/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,/[?&](?:q|query|ll|sll|daddr|destination|center|coordinate)=(?:loc:)?(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,/^(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})$/];
+  for(const p of pats){const x=src.match(p);if(x){lat=+x[1];lng=+x[2];break}}
+  if(lat!=null&&(Math.abs(lat)>90||Math.abs(lng)>180)){lat=lng=null}
+  const kind=link?(/apple\.com/i.test(link)?'apple':/waze\.com/i.test(link)?'waze':'google'):null;
+  return {raw:str,link,text,lat,lng,kind};
+}
+function locLabel(str,short){
+  const L=parseLoc(str);
+  if(!L.link&&L.lat==null)return short?str.split(',')[0]:str;
+  const base=L.text||(L.lat!=null&&!L.link?`${L.lat.toFixed(5)}, ${L.lng.toFixed(5)}`:'Ubicación compartida');
+  return short?base.split(',')[0]:base;
+}
+const cleanTxt=t=>String(t||'').replace(/https?:\/\/[^\s·]+/gi,'ubicación compartida');
+function locHtml(str){
+  const L=parseLoc(str);
+  if(!L.link&&L.lat==null)return esc(str);
+  return `${esc(locLabel(str))} <span class="loc-tag">${ic('pin')}${L.link?'Link de mapa':'Coordenadas'}</span>`;
+}
+const routeBox=t=>`<div class="route"><p><small>Recogida</small>${locHtml(t.pickup)}</p><p class="d"><small>Drop-off</small>${locHtml(t.dropoff)}</p></div>`;
 function tripCard(t){
   const d=driver(t.driver_id);
   return `<div class="card trip" data-act="${isAdmin()?'trip':'dtrip'}" data-id="${t.id}">
@@ -294,21 +321,64 @@ async function geocode(q){
 function newTrip(){
   modal(`<div class="mh"><h2>Nuevo viaje</h2>${xBtn}</div><form id="fTrip">
   <label>Tipo de servicio</label><select name="service">${Object.entries(SERV).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
-  <label>Dirección de recogida</label><input name="pickup" required placeholder="Calle, ciudad">
-  <label>Dirección de drop-off</label><input name="dropoff" required placeholder="Calle, ciudad">
+  <label>Recogida</label><div class="inp-paste"><input name="pickup" required placeholder="Escribe la dirección o pega el link" autocomplete="off"><button type="button" data-act="paste" data-f="pickup">${ic('clip')}Pegar</button></div><div class="sugg" id="s_pickup"></div><div class="loc-hint" id="h_pickup"></div>
+  <label>Drop-off</label><div class="inp-paste"><input name="dropoff" required placeholder="Escribe la dirección o pega el link" autocomplete="off"><button type="button" data-act="paste" data-f="dropoff">${ic('clip')}Pegar</button></div><div class="sugg" id="s_dropoff"></div><div class="loc-hint" id="h_dropoff"></div>
   <label>Carro (opcional)</label><input name="vehicle" placeholder="Ej. Toyota Camry gris">
   <label>Notas para el chofer</label><textarea name="notes" placeholder="Ej. Está en el parqueo de atrás. Las llaves las tiene el portero. Cliente: 305-555-0000"></textarea>
   <label>Precio del servicio (opcional)</label><input name="price" type="number" step="0.01" inputmode="decimal" placeholder="$0.00">
   <label>Chofer</label><select name="driver_id">${S.drivers.map(d=>`<option value="${d.id}">${esc(d.name)}${d.truck_plate?' – '+esc(d.truck_plate):''}${d.user_id?'':' (sin registrar)'}</option>`).join('')}</select>
   <br><br><button class="pri full">${ic('send')}Mandar al chofer</button><div class="err" id="tErr"></div></form>`,{type:'form'});
+  ['pickup','dropoff'].forEach(f=>{const el=document.querySelector(`#fTrip [name=${f}]`);
+    el.addEventListener('input',()=>{delete el.dataset.lat;delete el.dataset.lng;delete el.dataset.addr;locHint(f);suggest(f)});
+    el.addEventListener('blur',()=>setTimeout(()=>{const b=$('s_'+f);if(b)b.innerHTML=''},180));
+    el.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&$('s_'+f)?.firstElementChild){ev.preventDefault();$('s_'+f).firstElementChild.dispatchEvent(new MouseEvent('mousedown'))}});
+  });
   $('fTrip').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));const btn=e.target.querySelector('button.pri');btn.disabled=true;btn.innerHTML=ic('clock')+'Enviando…';
-    const [pg,dg]=await Promise.all([geocode(v.pickup),geocode(v.dropoff)]);
+    const pos=async(a,f)=>{const el=document.querySelector(`#fTrip [name=${f}]`);if(el&&el.dataset.lat&&el.dataset.addr===a.trim())return{lat:+el.dataset.lat,lng:+el.dataset.lng};const L=parseLoc(a);if(L.lat!=null)return{lat:L.lat,lng:L.lng};if(L.link)return null;return geocode(a)};
+    const [pg,dg]=await Promise.all([pos(v.pickup,'pickup'),pos(v.dropoff,'dropoff')]);
     const row={company_id:S.me.company_id,driver_id:v.driver_id,service:v.service,pickup:v.pickup.trim(),dropoff:v.dropoff.trim(),vehicle:v.vehicle.trim()||null,notes:v.notes.trim()||null,price:v.price?+v.price:null,
       pickup_lat:pg?.lat??null,pickup_lng:pg?.lng??null,dropoff_lat:dg?.lat??null,dropoff_lng:dg?.lng??null,times:{asignado:new Date().toISOString()}};
     const {data,error}=await sb.from('trips').insert(row).select().single();
     if(error){$('tErr').textContent=error.message;btn.disabled=false;btn.innerHTML=ic('send')+'Mandar al chofer';return}
     upsert(S.trips,data);closeModal();toast('Viaje enviado a '+(driver(data.driver_id)?.name||'chofer'),'send');render();
   };
+}
+// Autocompletado de direcciones (Photon / OpenStreetMap, gratis)
+const US_ST={Alabama:'AL',Alaska:'AK',Arizona:'AZ',Arkansas:'AR',California:'CA',Colorado:'CO',Connecticut:'CT',Delaware:'DE',Florida:'FL',Georgia:'GA',Hawaii:'HI',Idaho:'ID',Illinois:'IL',Indiana:'IN',Iowa:'IA',Kansas:'KS',Kentucky:'KY',Louisiana:'LA',Maine:'ME',Maryland:'MD',Massachusetts:'MA',Michigan:'MI',Minnesota:'MN',Mississippi:'MS',Missouri:'MO',Montana:'MT',Nebraska:'NE',Nevada:'NV','New Hampshire':'NH','New Jersey':'NJ','New Mexico':'NM','New York':'NY','North Carolina':'NC','North Dakota':'ND',Ohio:'OH',Oklahoma:'OK',Oregon:'OR',Pennsylvania:'PA','Rhode Island':'RI','South Carolina':'SC','South Dakota':'SD',Tennessee:'TN',Texas:'TX',Utah:'UT',Vermont:'VT',Virginia:'VA',Washington:'WA','West Virginia':'WV',Wisconsin:'WI',Wyoming:'WY','District of Columbia':'DC','Puerto Rico':'PR'};
+function fmtPlace(p){
+  const st=US_ST[p.state]||p.state||'',city=p.city||p.town||p.village||p.district||p.county||'';
+  const ab=x=>String(x||'').replace(/\b(Northwest|Northeast|Southwest|Southeast|North|South|East|West|Avenue|Street|Boulevard|Drive|Road|Court|Place|Terrace|Lane|Highway|Parkway|Circle)\b/g,m=>({Northwest:'NW',Northeast:'NE',Southwest:'SW',Southeast:'SE',North:'N',South:'S',East:'E',West:'W',Avenue:'Ave',Street:'St',Boulevard:'Blvd',Drive:'Dr',Road:'Rd',Court:'Ct',Place:'Pl',Terrace:'Ter',Lane:'Ln',Highway:'Hwy',Parkway:'Pkwy',Circle:'Cir'})[m]);
+  const street=p.street?((p.housenumber?p.housenumber+' ':'')+ab(p.street)):'';
+  const main=(p.name&&p.name!==p.street&&!(p.housenumber&&!p.name))?(street?`${p.name}, ${street}`:p.name):(street||p.name||'');
+  const tail=[city,[st,p.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return {main,tail,full:[main,tail].filter(Boolean).join(', ')};
+}
+const sugT={},sugSeq={};
+function suggest(f){
+  clearTimeout(sugT[f]);const el=document.querySelector(`#fTrip [name=${f}]`),box=$('s_'+f);if(!el||!box)return;
+  const q=el.value.trim();const L=parseLoc(q);
+  if(q.length<4||L.link||L.lat!=null){box.innerHTML='';return}
+  sugT[f]=setTimeout(async()=>{
+    const id=sugSeq[f]=(sugSeq[f]||0)+1;
+    // Prioriza la zona donde opera la empresa: GPS, últimos viajes o Tampa por defecto
+    const recent=S.trips.find(t=>t.pickup_lat!=null);
+    const c=gps.last||(recent?{lat:recent.pickup_lat,lng:recent.pickup_lng}:{lat:27.9506,lng:-82.4572});
+    let feats=[];
+    try{const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=${c.lat}&lon=${c.lng}&location_bias_scale=0.4`);feats=(await r.json()).features||[]}catch(_){}
+    if(id!==sugSeq[f]||document.activeElement!==el)return;
+    feats=feats.filter(x=>!x.properties.countrycode||['US','PR'].includes(x.properties.countrycode));
+    const seen=new Set();
+    const items=feats.map(x=>({...fmtPlace(x.properties),lat:x.geometry.coordinates[1],lng:x.geometry.coordinates[0]})).filter(x=>x.main&&!seen.has(x.full)&&seen.add(x.full)).slice(0,5);
+    box.innerHTML=items.map((x,i)=>`<div class="sg" data-i="${i}">${ic('pin')}<div><b>${esc(x.main)}</b><span>${esc(x.tail)}</span></div></div>`).join('');
+    box.querySelectorAll('.sg').forEach(n=>n.addEventListener('mousedown',ev=>{ev.preventDefault();const x=items[+n.dataset.i];
+      el.value=x.full;el.dataset.lat=x.lat;el.dataset.lng=x.lng;el.dataset.addr=x.full;box.innerHTML='';
+      const h=$('h_'+f);if(h)h.innerHTML=`${ic('check')}Dirección confirmada`;}));
+  },280);
+}
+function locHint(f){
+  const el=document.querySelector(`#fTrip [name=${f}]`),h=$('h_'+f);if(!el||!h)return;
+  const L=parseLoc(el.value);
+  h.innerHTML=L.lat!=null?`${ic('check')}Ubicación detectada (${L.lat.toFixed(5)}, ${L.lng.toFixed(5)})`:L.link?`${ic('check')}Link de mapa detectado. El chofer lo abrirá con un toque.`:'';
 }
 async function loadPhotos(t){
   const {data}=await sb.from('trip_photos').select('*').eq('trip_id',t.id);
@@ -332,7 +402,7 @@ async function tripDetail(id,silent){
   modal(`<div class="mh"><h2>${esc(SERV[t.service]||'Servicio')}</h2>${xBtn}</div><div style="margin-bottom:12px">${pill(t.status)}</div>
   <div class="card" style="background:var(--bg2);box-shadow:none">${tracker(t)}</div>
   ${t.notes?`<div class="note">${ic('note')}<div>${esc(t.notes)}</div></div>`:''}
-  ${kv('pin','b','Recogida',esc(t.pickup))}${kv('flag','g','Drop-off',esc(t.dropoff))}
+  ${kv('pin','b','Recogida',locHtml(t.pickup))}${kv('flag','g','Drop-off',locHtml(t.dropoff))}
   ${t.vehicle?kv('car','n','Carro',esc(t.vehicle)):''}
   ${kv('user','o','Chofer',esc(d?d.name:'—')+(d&&d.truck_plate?` <span class="mut">· ${esc(d.truck_model||'')} (${esc(d.truck_plate)})</span>`:''))}
   ${t.status!=='terminado'&&S.drivers.length>1?`<label>Cambiar chofer</label><select data-reassign="${t.id}">${S.drivers.map(x=>`<option value="${x.id}" ${x.id===t.driver_id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}
@@ -349,7 +419,7 @@ function adminLive(){
   ${act.map(t=>{const d=driver(t.driver_id)||{};return `<div class="card trip" data-act="trip" data-id="${t.id}">
     <div class="top" style="margin-bottom:6px"><div class="drv"><div class="av">${initials(d.name)}</div><div><b>${esc(d.name||'Sin chofer')}</b><div class="mut">${esc(SERV[t.service]||'')}${t.vehicle?' · '+esc(t.vehicle):''}</div></div></div>${pill(t.status)}</div>
     ${tracker(t)}
-    <div class="meta" style="justify-content:space-between"><span style="display:flex;gap:5px;align-items:center;min-width:0;overflow:hidden;white-space:nowrap">${ic('pin')}${esc(t.pickup.split(',')[0])}</span><span style="display:flex;gap:5px;align-items:center;white-space:nowrap">${ic('flag')}${esc(t.dropoff.split(',')[0])}</span></div></div>`}).join('')}</div>${act.length?'':empty('truck','No hay grúas en viaje ahora.')}`;
+    <div class="meta" style="justify-content:space-between"><span style="display:flex;gap:5px;align-items:center;min-width:0;overflow:hidden;white-space:nowrap">${ic('pin')}${esc(locLabel(t.pickup,true))}</span><span style="display:flex;gap:5px;align-items:center;white-space:nowrap">${ic('flag')}${esc(locLabel(t.dropoff,true))}</span></div></div>`}).join('')}</div>${act.length?'':empty('truck','No hay grúas en viaje ahora.')}`;
 }
 function adminDrivers(){
   $('app').innerHTML=`${pageHead('Choferes y grúas',S.drivers.length+' chofer(es) en tu equipo',`<button class="pri" data-act="newdrv">${ic('plus')}Agregar chofer</button>`)}
@@ -382,7 +452,7 @@ function adminNotifs(){
   const cls={en_camino_recogida:'b',recogido:'o',en_camino_entrega:'b',terminado:'g'};
   $('app').innerHTML=`${pageHead('Avisos','Cada paso que marca el chofer')}
   ${'Notification' in window&&Notification.permission!=='granted'?`<button class="full" data-act="notifon" style="margin-bottom:12px">${ic('bell')}Activar avisos en este teléfono</button>`:''}
-  <div class="card">${S.notifs.slice(0,80).map(n=>`<div class="nf ${n.read?'':'unread'}" data-act="trip" data-id="${n.trip_id}"><span class="ib ${cls[n.status]||'n'}">${ic(ST_IC[n.status]||'bell')}</span><div><div class="tx">${esc(n.text)}</div><div class="mut">${fmtT(n.created_at)}</div></div>${n.read?'':'<span class="dot"></span>'}</div>`).join('')||empty('bell','Sin avisos todavía.')}</div>`;
+  <div class="card">${S.notifs.slice(0,80).map(n=>`<div class="nf ${n.read?'':'unread'}" data-act="trip" data-id="${n.trip_id}"><span class="ib ${cls[n.status]||'n'}">${ic(ST_IC[n.status]||'bell')}</span><div><div class="tx">${esc(cleanTxt(n.text))}</div><div class="mut">${fmtT(n.created_at)}</div></div>${n.read?'':'<span class="dot"></span>'}</div>`).join('')||empty('bell','Sin avisos todavía.')}</div>`;
   const ids=S.notifs.filter(n=>!n.read).map(n=>n.id);
   if(ids.length){S.notifs.forEach(n=>n.read=true);sb.from('notifications').update({read:true}).in('id',ids).then(()=>{});const b=document.querySelector('nav .badge');if(b)b.remove()}
 }
@@ -398,7 +468,16 @@ function driverHome(){
   <h3>Viajes asignados <span class="ct">${act.length}</span></h3><div class="grid-cards">${act.map(tripCard).join('')}</div>${act.length?'':empty('truck','No tienes viajes ahora. Te avisamos cuando te manden uno.')}
   <h3>Terminados</h3><div class="grid-cards">${done.map(tripCard).join('')}</div>${done.length?'':empty('flag','Todavía no hay.')}`;
 }
-const mapsLinks=a=>{const q=encodeURIComponent(a);return `<div class="mbtn"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${q}">${ic('gmap')}Google Maps</a><a class="btn" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${q}">${ic('apple')}Apple Maps</a></div>`};
+function mapsLinks(a){
+  const L=parseLoc(a),btn=(href,icn,txt)=>`<a class="btn" target="_blank" rel="noopener" href="${esc(href)}">${ic(icn)}${txt}</a>`;
+  if(L.lat!=null){const c=`${L.lat},${L.lng}`;
+    return `<div class="mbtn">${btn('https://www.google.com/maps/dir/?api=1&destination='+c,'gmap','Google Maps')}${btn('https://maps.apple.com/?daddr='+c,'apple','Apple Maps')}${btn('https://waze.com/ul?ll='+c+'&navigate=yes','nav','Waze')}</div>`}
+  if(L.link){
+    const name={google:'Google Maps',apple:'Apple Maps',waze:'Waze'}[L.kind];
+    return `<div class="mbtn">${btn(L.link,L.kind==='apple'?'apple':L.kind==='waze'?'nav':'gmap','Abrir en '+name)}</div><p class="mut" style="margin:8px 0 0">El cliente mandó un link de ${name}. Se abre el punto exacto que compartió.</p>`}
+  const q=encodeURIComponent(a);
+  return `<div class="mbtn">${btn('https://www.google.com/maps/dir/?api=1&destination='+q,'gmap','Google Maps')}${btn('https://maps.apple.com/?daddr='+q,'apple','Apple Maps')}${btn('https://waze.com/ul?q='+q+'&navigate=yes','nav','Waze')}</div>`;
+}
 async function driverTrip(id,silent){
   const t=trip(id);if(!t)return;
   if(!silent||!S.photos[id])await loadPhotos(t);
@@ -415,7 +494,7 @@ async function driverTrip(id,silent){
   <div class="card" style="background:var(--bg2);box-shadow:none">${tracker(t)}</div>
   ${t.notes?`<div class="note">${ic('note')}<div><b>Nota del despacho:</b><br>${esc(t.notes)}</div></div>`:''}
   ${t.vehicle?kv('car','n','Carro',esc(t.vehicle)):''}
-  ${kv('pin','b','Recogida',esc(t.pickup))}${kv('flag','g','Drop-off',esc(t.dropoff))}
+  ${kv('pin','b','Recogida',locHtml(t.pickup))}${kv('flag','g','Drop-off',locHtml(t.dropoff))}
   ${t.status!=='terminado'?`<h3>${ic('nav')}Ir a ${toPick?'la recogida':'el drop-off'}</h3>${mapsLinks(toPick?t.pickup:t.dropoff)}`:''}
   <br>${action}`,{type:'dtrip',id});
 }
@@ -509,6 +588,7 @@ document.addEventListener('click',async e=>{
     case'newdrv':newDriver();break;
     case'deldrv':confirmBox('¿Quitar este chofer? Sus viajes quedan guardados.',async()=>{const {error}=await sb.from('drivers').delete().eq('id',id);if(error)return toast(error.message,'info');S.drivers=S.drivers.filter(d=>d.id!==id);render()},'Sí, quitar');break;
     case'theme':THEME=THEME==='light'?'dark':'light';applyTheme(THEME);render(true);break;
+    case'paste':{const f=el.dataset.f,inp=document.querySelector(`#fTrip [name=${f}]`);try{const t=await navigator.clipboard.readText();if(t){inp.value=t.trim();locHint(f)}else toast('No hay nada copiado','info')}catch(_){inp.focus();toast('Mantén presionado el campo y toca Pegar','info')}break}
     case'filter':S.filter=el.dataset.k;render();break;
     case'wk':S.weekOff=Math.max(0,S.weekOff+(+el.dataset.d));render();break;
   }
