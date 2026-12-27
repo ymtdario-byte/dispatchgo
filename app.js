@@ -364,7 +364,7 @@ function suggest(f){
     const recent=S.trips.find(t=>t.pickup_lat!=null);
     const c=gps.last||(recent?{lat:recent.pickup_lat,lng:recent.pickup_lng}:{lat:27.9506,lng:-82.4572});
     let feats=[];
-    try{const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=${c.lat}&lon=${c.lng}&location_bias_scale=0.4`);feats=(await r.json()).features||[]}catch(_){}
+    try{const r=await fetch(`/api/geo?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=${c.lat}&lon=${c.lng}&location_bias_scale=0.4`);feats=(await r.json()).features||[]}catch(_){}
     if(id!==sugSeq[f]||document.activeElement!==el)return;
     feats=feats.filter(x=>!x.properties.countrycode||['US','PR'].includes(x.properties.countrycode));
     const seen=new Set();
